@@ -1,4 +1,5 @@
-import {useEffect, useRef} from 'react'
+import {Alert} from 'antd'
+import {useEffect, useRef, useState} from 'react'
 import UploadVideo from 'src/preview/player/UploadVideo'
 import {type YYEvaOptionsType, type YYEvaType, yyEva} from 'yyeva'
 import {
@@ -8,28 +9,6 @@ import {
   useVideoFormStore,
   useVideoStore,
 } from '../store/usePlayerStore'
-let evideo: YYEvaType
-
-const runOnce = async (container: any, video: any, onGetConfig?: any) => {
-  // console.log('video', video)
-  evideo = await yyEva({
-    ...video,
-    container,
-    // loop: true,
-    onEnd: (e: any) => {
-      console.log('[runOnce]onEnd, e=', e)
-      if (!e) runOnce(container, video)
-    },
-    onGetConfig: onGetConfig ? onGetConfig : () => {},
-    onLoopCount: (args: any) => {
-      // test case: loop: 1, loop: 2, loop: 3, loop: false, loop: true
-      // [runOnce]onLoopCount args= {count: 1}
-      // console.log('[runOnce]onLoopCount args=', args)
-    },
-  })
-  evideo.start()
-}
-let v: HTMLVideoElement
 export const GiftPlayer = ({backgroundColor}: any) => {
   const setPlayerInfoStore = usePlayerInfoStore(state => state.setPlayerInfoStore)
   //
@@ -38,22 +17,53 @@ export const GiftPlayer = ({backgroundColor}: any) => {
   const div = useRef<HTMLDivElement>(null)
   const {setEffect} = useEffectStore(state => state)
   const {showGrid} = useBackgroundGrid()
-  // console.log('backgroundColor=', backgroundColor)
+  const [playbackError, setPlaybackError] = useState(false)
 
   useEffect(() => {
-    runOnce(div.current, video, (op: YYEvaOptionsType) => {
-      setPlayerInfoStore(op)
-      // console.log('runOnce then op', op)
-    }).then(op => {
-      setEffect(evideo?.renderer?.videoEntity?.config?.effect)
-      // setVideoFormItem({})
-      setVideoFormItem({videoUrl: video.videoUrl, ...video.effects})
-      //
-    })
-    return () => {
-      evideo.destroy()
+    const container = div.current
+    if (!container) return
+    let active = true
+    let player: YYEvaType | undefined
+    const reportError = () => {
+      if (active) setPlaybackError(true)
     }
-  }, [video])
+    const start = async () => {
+      try {
+        const next = await yyEva({
+          ...video,
+          container,
+          onEnd: (error: unknown) => {
+            if (error) reportError()
+            else if (active) void start()
+          },
+          onError: reportError,
+          onStart: () => {
+            if (active) setPlaybackError(false)
+          },
+          onGetConfig: (options: YYEvaOptionsType) => {
+            if (active) setPlayerInfoStore(options)
+          },
+        })
+        if (!active) {
+          next.destroy()
+          return
+        }
+        player = next
+        setEffect(next.renderer?.videoEntity?.config?.effect)
+        setVideoFormItem({videoUrl: video.videoUrl, ...video.effects})
+        player.start()
+      } catch (error) {
+        console.error('YYEVA preview failed', error)
+        reportError()
+      }
+    }
+    setPlaybackError(false)
+    void start()
+    return () => {
+      active = false
+      player?.destroy()
+    }
+  }, [video, setEffect, setPlayerInfoStore, setVideoFormItem])
 
   return (
     <UploadVideo>
@@ -62,6 +72,7 @@ export const GiftPlayer = ({backgroundColor}: any) => {
         style={{backgroundColor: backgroundColor}}
         ref={div}
       ></div>
+      {playbackError && <Alert type="error" showIcon message="无法播放此素材。请检查 MP4 是否能在当前浏览器播放，或切换渲染模式重试。" />}
     </UploadVideo>
   )
 }

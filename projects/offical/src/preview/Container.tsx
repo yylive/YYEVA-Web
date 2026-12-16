@@ -17,6 +17,7 @@ import {version} from 'yyeva'
 // import {Row, Col, Space} from 'antd'
 import {GiftPlayer} from './player'
 import CodePreview from './player/CodePreview'
+import MaterialKeys from './player/MaterialKeys'
 import SelectVideo from './player/SelectVideo'
 import VideoMeta from './player/VideoMeta'
 import Author from './view/Author'
@@ -106,6 +107,7 @@ const Page = () => {
               <Button size="small" type="primary" onClick={setClickUpload}>
                 <UploadOutlined />
               </Button>{' '}
+              <MaterialKeys />{' '}
               <Select defaultValue="black" size="small" style={{width: 120}} onChange={handleChange}>
                 <Option value="black">black</Option>
                 <Option value="white">white</Option>

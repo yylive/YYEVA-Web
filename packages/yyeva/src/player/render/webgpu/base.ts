@@ -30,7 +30,7 @@ export class RenderWebGPUBase extends BizBase {
     startIndex: 0,
     maxTextures: 0,
   }
-  private textureMap: any = {}
+  private textureMap = new Map<number | string, number>()
   public bindGroupLayout!: GPUBindGroupLayout
   async initGPUContext() {
     this.ctx = this.ofs.getContext('webgpu')
@@ -79,28 +79,22 @@ export class RenderWebGPUBase extends BizBase {
         sampler: {type: 'filtering'}, // imageSampler
       },
     ]
-    const {effect} = this.videoEntity.config || {}
-    let i = 1
-    this.cache.lastIndex = 4
-    this.cache.startIndex = 4
-    // img texture
-    for (const k in effect) {
+    const {effect, descript} = this.videoEntity.config || {}
+    cache.lastIndex = 4
+    cache.startIndex = 4
+    for (const item of descript ? effect ?? [] : []) {
+      // Only declare bindings for textures that will actually be supplied.
+      if (!item.img) continue
       entries.push({
-        binding: this.cache.lastIndex,
+        binding: cache.lastIndex,
         visibility: GPUShaderStage.FRAGMENT,
         texture: {},
       })
-      // 4 img TextTure
-      const r = effect[k]
-      if (r.img) {
-        cache.imgTextures.push(this.createImageTexture(r.img as ImageBitmap))
-      }
-      this.textureMap[r[this.videoEntity.effectId]] = i++
-      //
-      this.cache.lastIndex++
+      cache.imgTextures.push(this.createImageTexture(item.img as ImageBitmap))
+      this.textureMap.set(item[this.videoEntity.effectId], cache.imgTextures.length)
+      cache.lastIndex++
     }
-    const {descript} = this.videoEntity.config || {}
-    if (descript) {
+    if (cache.imgTextures.length) {
       entries.push({
         binding: this.cache.lastIndex,
         visibility: GPUShaderStage.FRAGMENT,
@@ -137,7 +131,7 @@ export class RenderWebGPUBase extends BizBase {
     //
     const {descript} = this.videoEntity.config || {}
     const lastBuffer = []
-    if (descript) {
+    if (descript && cache.imgTextures.length) {
       lastBuffer.push({
         binding: cache.lastIndex,
         resource: {buffer: this.imgPosBindGroup(frame, descript)},
@@ -200,7 +194,9 @@ export class RenderWebGPUBase extends BizBase {
 
     if (frameItem) {
       frameItem.forEach(o => {
-        posArr[posArr.length] = +this.textureMap[o[this.videoEntity.effectId]]
+        const textureIndex = this.textureMap.get(o[this.videoEntity.effectId])
+        if (textureIndex === undefined) return
+        posArr.push(textureIndex)
         const [rgbX, rgbY] = descript.rgbFrame
         const [x, y, w, h] = o[this.videoEntity.renderFrame]
         const [mX, mY, mW, mH] = o[this.videoEntity.outputFrame]
